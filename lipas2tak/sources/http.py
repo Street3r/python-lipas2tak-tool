@@ -17,6 +17,11 @@ log = logging.getLogger(__name__)
 USER_AGENT = "python-lipas2tak-tool (+https://github.com/Street3r/python-lipas2tak-tool)"
 
 
+class RejectedResponse(ValueError):
+    """A validator rejects a response that a retry of the same server would not fix
+    (e.g. its data is older than ours): no further attempts at this URL."""
+
+
 class CachedClient:
     # Waits between retries; busy servers (e.g. Overpass 504) need longer pauses
     BACKOFF_S = (5, 15, 30, 60, 120)
@@ -59,14 +64,17 @@ class CachedClient:
         """Fetch JSON. With stale_ok, an expired cached copy is returned if every attempt fails.
 
         validate is called with each response before it is cached; raising ValueError
-        rejects the response (it is retried and never overwrites a good cached copy).
+        rejects the response (it is retried and never overwrites a good cached copy);
+        RejectedResponse rejects it without retrying.
         deadline (time.time() value): no new attempt is started after it, and a
         request's timeout is cut so that it ends about then.
         """
         path = self._key(method, url, params, data)
         if use_cache and path.exists() and time.time() - path.stat().st_mtime < self.max_age_s:
             payload = read_json(path)
-            if payload is not None:   # unreadable (e.g. half-written) copies are fetched again
+            # Unreadable (e.g. half-written) copies, and copies the validator now rejects
+            # (e.g. older OSM data than another server's), are fetched again
+            if payload is not None and _passes(validate, payload):
                 return payload
         wait = max(0.0, self.delay_s - (time.time() - self._last))
         if wait:
@@ -93,6 +101,9 @@ class CachedClient:
                 return payload
             except (requests.RequestException, ValueError) as e:
                 last_err = e
+                if isinstance(e, RejectedResponse):
+                    log.warning("Response rejected (%s): %s", url, e)
+                    break
                 backoff = self.BACKOFF_S[min(attempt, len(self.BACKOFF_S) - 1)]
                 if attempt + 1 == retries:
                     break
@@ -108,3 +119,13 @@ class CachedClient:
             self.stale.append((url, age_h))
             return payload
         raise RuntimeError(f"Request failed: {url}") from last_err
+
+
+def _passes(validate: Callable[[Any], None] | None, payload: Any) -> bool:
+    if validate is None:
+        return True
+    try:
+        validate(payload)
+    except ValueError:
+        return False
+    return True

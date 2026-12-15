@@ -91,6 +91,7 @@ class AreaDef:
     geometry: dict
     buffer_m: float = 0.0
     name_guessed: bool = False   # base form not in config/area_names.yaml
+    short: str = ""              # Finnish base form for labels, e.g. "Nuuksio"
 
     @property
     def key(self) -> str:

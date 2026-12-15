@@ -13,7 +13,7 @@ Fetches outdoor recreation sites and routes in Finland from [Lipas](https://lipa
 | `*_link.zip` (per area and next to each `links/*.kml`) | package that adds the network link to ATAK as an auto-refreshing layer when opened (QR code / button) |
 | `*_gpx.zip` (`<rte>`) | routes that ATAK converts into navigable routes |
 | `iconset/lipas2tak_iconset.zip` | icon set, installed once |
-| `share/<lang>/*.html` | share pages: QR codes and "open in ATAK" links, one page per category and language |
+| `share/<lang>/*.html` | share pages: QR codes and "open in ATAK" links, one page per category and language, and an overview map (`kartta.html`) |
 | `index.json` / `index.html` | catalogue of outputs for feeders and people |
 | `status.json` | time of the last check and the next scheduled one (shown on the pages) |
 
@@ -75,6 +75,7 @@ data/output/
   links/reitit_<lang>.kml           network links to the route type layers
   iconset/lipas2tak_iconset.zip
   share/fi|en/index.html, <category>.html   QR codes
+  share/fi|en/kartta.html                   overview map
   fi|en/<category>/<slug>/
     <slug>_<lang>.zip               data package
     <slug>_<lang>.kmz / .kml         all features + network link
@@ -102,6 +103,8 @@ The URLs must stay stable, so the files are served from your own web server (ngi
 ### Share pages and QR codes
 
 `share/<lang>/` has a start page (icon set, all-areas network links) and one page per category with a QR code and an "open in ATAK" button for each area's data package. For refreshing layers the QR code and button import the `_link.zip` package (importing the `.kml` itself would only make a one-off copy); the `.kml` file and a copy-URL button are shown below for other apps and for adding by hand. They use ATAK's import URI `tak://com.atakmap.app/import?url=<percent-encoded URL>`; ATAK asks before importing. iTAK and WinTAK use the plain download links. QR codes need `segno` (installed with the package).
+
+`share/<lang>/kartta.html` is an overview map of Finland drawn from the region boundaries (thin lines, region names inside). Every national park, wilderness area and state hiking area is a dot coloured by its category, with its name at the side of the map joined to the dot by a line; on phones the dots are numbered and the names listed below the map. Every name links to the area's card on its category page. The map is an inline SVG made by `writers/sharemap.py` with no external requests; an area's dot is at the centroid of its largest part. Without region boundaries the map page is not written. The start page links to it in section 3.
 
 ### Publishing
 

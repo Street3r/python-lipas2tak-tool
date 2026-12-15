@@ -312,6 +312,33 @@ class PipelineTests(unittest.TestCase):
         self.assertIn("nuuksio_en_link.zip", page)
         self.assertIn("../en/index.html", start)       # language switch
 
+    def test_share_map_page(self):
+        self.run_once()
+        out = self.tmp / "out"
+        idx = json.loads((out / "index.json").read_text())
+        self.assertIn("share/fi/kartta.html", idx["share"]["fi"])
+        page = (out / "share/fi/kartta.html").read_text()
+        # region boundary and park dot, both linking to their cards
+        self.assertIn("href='maakunnat.html#uusimaa' class='rg c-maakunnat'", page)
+        self.assertIn("href='kansallispuistot.html#nuuksio' class='ar c-kansallispuistot'", page)
+        self.assertIn(">Nuuksio</text>", page)          # base form, not "Nuuksion kansallispuisto"
+        self.assertIn("<ol class='narrow'>", page)      # numbered list for phones
+        self.assertNotIn("reitit.html#", page)          # route types have no place on the map
+        start = (out / "share/fi/index.html").read_text()
+        self.assertIn("href='kartta.html'", start)
+        en = (out / "share/en/kartta.html").read_text()
+        self.assertIn(">Nuuksio</text>", en)            # "National Park" dropped from the label
+        self.assertIn("../fi/kartta.html", en)          # language switch keeps the page
+
+    def test_share_map_label_layout(self):
+        from lipas2tak.writers import sharemap
+        items = [{"x": 300.0, "y": 500.0 + i * 0.1} for i in range(40)]
+        sharemap._spread(items)
+        ys = sorted(i["ly"] for i in items)
+        self.assertGreaterEqual(ys[0], sharemap.TOP)
+        self.assertLessEqual(ys[-1], sharemap.H - sharemap.BOTTOM)
+        self.assertTrue(all(b - a >= min(sharemap.LABEL_GAP, 20) - 1e-6 for a, b in zip(ys, ys[1:])))
+
     def test_wilderness_and_state_hiking_areas(self):
         self.run_once()
         out = self.tmp / "out"

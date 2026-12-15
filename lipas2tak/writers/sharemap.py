@@ -30,10 +30,10 @@ FALLBACK_COLORS = [("#a1336b", "#ee8fc0"), ("#3d6b7a", "#86c3d6")]
 
 # Layout of the wide map (SVG user units)
 W, H = 980, 900
-MAP_X0, MAP_X1 = 290, 690      # map column; labels go left and right of it
+MAP_X0, MAP_X1 = 240, 740      # map column; labels go left and right of it
 TOP, BOTTOM = 20, 20
 LABEL_GAP = 25.5               # vertical distance between side labels
-LABEL_OFFSET = 70              # from the map column to the label text
+LABEL_OFFSET = 50              # from the map column to the label text
 ELBOW = 24                     # horizontal part of a leader line
 NUM_R = 8.5                    # radius of a numbered dot (narrow layout)
 SIMPLIFY_M = 1200              # region outlines: ~1 px at this scale
@@ -119,10 +119,15 @@ class _Projection:
         self.x0, self.x1, self.y0, self.y1 = min(xs), max(xs), min(ys), max(ys)
         self.s = min((MAP_X1 - MAP_X0) / (self.x1 - self.x0), (H - TOP - BOTTOM) / (self.y1 - self.y0))
         self.cx = (MAP_X0 + MAP_X1) / 2
+        # map centred in the column and vertically
+        self.top = TOP + ((H - TOP - BOTTOM) - (self.y1 - self.y0) * self.s) / 2
+        half = (self.x1 - self.x0) * self.s / 2
+        # pixel box of the map: (x0, y0, x1, y1)
+        self.box = (self.cx - half, self.top, self.cx + half, self.top + (self.y1 - self.y0) * self.s)
 
     def __call__(self, lon: float, lat: float) -> tuple[float, float]:
         x, y = _tm(lon, lat)
-        return self.cx + (x - (self.x0 + self.x1) / 2) * self.s, TOP + (self.y1 - y) * self.s
+        return self.cx + (x - (self.x0 + self.x1) / 2) * self.s, self.top + (self.y1 - y) * self.s
 
 
 def _spread(items: list[dict]) -> None:
@@ -273,7 +278,10 @@ def render(areas: list[MapArea], titles: dict[str, str], pages: dict[str, str]) 
                 f"<title>{escape(a.name)}</title>{inner}</a>")
 
     # Base map: regions, each a link with its name inside
-    base = [f"<rect class='sea' x='{MAP_X0 - 40}' y='0' width='{MAP_X1 - MAP_X0 + 80}' height='{H}' rx='12'/>"]
+    bx0, by0, bx1, by1 = proj.box
+    pad = 14
+    sea = (bx0 - pad, by0 - pad, bx1 - bx0 + 2 * pad, by1 - by0 + 2 * pad)
+    base = [f"<rect class='sea' x='{_f(sea[0])}' y='{_f(sea[1])}' width='{_f(sea[2])}' height='{_f(sea[3])}' rx='12'/>"]
     region_names = []
     for r in sorted(regions, key=lambda r: r.slug):
         rings = []
@@ -300,15 +308,18 @@ def render(areas: list[MapArea], titles: dict[str, str], pages: dict[str, str]) 
         x, y = _anchor([[proj(lon, lat) for lon, lat, *_ in p[0]] for p in polys])
         dots.append({"a": a, "x": x, "y": y})
 
-    # Wide layout: labels left and right of the map, balanced by count
+    # Wide layout: labels left and right of the map
     mid = (MAP_X0 + MAP_X1) / 2
     left = [d for d in dots if d["x"] < mid]
     right = [d for d in dots if d["x"] >= mid]
-    while len(left) - len(right) > 1:
+    # Each dot keeps the side nearer to it (shorter lines); move dots across
+    # only when a column has more labels than fit in the map height.
+    cap = int((H - TOP - BOTTOM - 12) / LABEL_GAP) + 1
+    while len(left) > cap and len(left) - len(right) > 1:
         m = max(left, key=lambda d: d["x"])
         left.remove(m)
         right.append(m)
-    while len(right) - len(left) > 1:
+    while len(right) > cap and len(right) - len(left) > 1:
         m = min(right, key=lambda d: d["x"])
         right.remove(m)
         left.append(m)
@@ -346,7 +357,7 @@ def render(areas: list[MapArea], titles: dict[str, str], pages: dict[str, str]) 
     legend = "".join(f"<span class='c-{c}'><i class='dot'></i>{escape(t)}</span>"
                      for c, t in titles.items() if c in present)
     base_svg = "".join(base) + "".join(region_names)
-    view_narrow = f"{MAP_X0 - 40} 0 {MAP_X1 - MAP_X0 + 80} {H}"
+    view_narrow = " ".join(_f(v) for v in sea)
     return (f"<div class='legend'>{legend}</div>"
             f"<svg class='fimap wide' viewBox='0 0 {W} {H}' role='img'>{base_svg}{''.join(wide)}</svg>"
             f"<svg class='fimap narrow' viewBox='{view_narrow}' role='img'>{base_svg}{''.join(narrow)}</svg>"

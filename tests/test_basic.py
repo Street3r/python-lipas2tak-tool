@@ -335,6 +335,16 @@ class PipelineTests(unittest.TestCase):
         names = ["Ähtäri", "Evo", "Öjen", "Åland", "Zz", "Éa"]
         self.assertEqual(sorted(names, key=sharemap._sort_key), ["Éa", "Evo", "Zz", "Åland", "Ähtäri", "Öjen"])
 
+    def test_share_map_numbered_dots_do_not_overlap(self):
+        import math
+        from lipas2tak.writers import sharemap
+        dots = [{"x": 300.0, "y": 400.0}, {"x": 302.0, "y": 401.0}, {"x": 300.0, "y": 400.0}, {"x": 500.0, "y": 100.0}]
+        sharemap._separate(dots, 18)
+        for i, a in enumerate(dots):
+            for b in dots[i + 1:]:
+                self.assertGreaterEqual(math.hypot(a["nx"] - b["nx"], a["ny"] - b["ny"]), 18 - 0.01)
+        self.assertEqual((dots[3]["nx"], dots[3]["ny"]), (500.0, 100.0))   # lone dot stays put
+
     def test_share_map_label_layout(self):
         from lipas2tak.writers import sharemap
         items = [{"x": 300.0, "y": 500.0 + i * 0.1} for i in range(40)]

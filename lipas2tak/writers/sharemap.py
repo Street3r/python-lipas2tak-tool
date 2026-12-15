@@ -35,6 +35,7 @@ TOP, BOTTOM = 20, 20
 LABEL_GAP = 25.5               # vertical distance between side labels
 LABEL_OFFSET = 70              # from the map column to the label text
 ELBOW = 24                     # horizontal part of a leader line
+NUM_R = 8.5                    # radius of a numbered dot (narrow layout)
 SIMPLIFY_M = 1200              # region outlines: ~1 px at this scale
 MIN_RING_PX2 = 6.0             # drop islands smaller than this (px²)
 
@@ -154,6 +155,32 @@ def _spread(items: list[dict]) -> None:
         nxt = i["ly"]
 
 
+def _separate(dots: list[dict], dist: float) -> None:
+    """Numbered dots ('nx', 'ny') pushed apart until no two overlap; each moves as little as possible."""
+    for d in dots:
+        d["nx"], d["ny"] = d["x"], d["y"]
+    for _ in range(200):
+        moved = False
+        for i, a in enumerate(dots):
+            for b in dots[i + 1:]:
+                dx, dy = b["nx"] - a["nx"], b["ny"] - a["ny"]
+                gap = math.hypot(dx, dy)
+                if gap >= dist - 1e-6:
+                    continue
+                if gap < 1e-6:   # same spot: split along the line between the true positions, or sideways
+                    dx, dy = (b["x"] - a["x"], b["y"] - a["y"]) if (b["x"], b["y"]) != (a["x"], a["y"]) else (1.0, 0.0)
+                    gap = math.hypot(dx, dy)
+                push = (dist - math.hypot(b["nx"] - a["nx"], b["ny"] - a["ny"])) / 2 + 0.01
+                ux, uy = dx / gap, dy / gap
+                a["nx"] -= ux * push
+                a["ny"] -= uy * push
+                b["nx"] += ux * push
+                b["ny"] += uy * push
+                moved = True
+        if not moved:
+            break
+
+
 def _crosses(p1, p2, p3, p4) -> bool:
     def o(a, b, c):
         return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
@@ -212,6 +239,7 @@ MAP_CSS = (
     ".fimap .ar polyline{fill:none;stroke:var(--c);stroke-width:1;opacity:.6}"
     ".fimap .ar circle{fill:var(--c);stroke:var(--bg);stroke-width:1.5}"
     ".fimap .ar text{font-size:13px;font-weight:600;fill:var(--c)}"
+    ".fimap .ar circle.pin{stroke:none}"
     ".fimap .ar text.num{font-size:10px;font-weight:700;fill:var(--bg);text-anchor:middle}"
     ".fimap a:hover polyline,.fimap a:focus polyline{opacity:1;stroke-width:2}"
     ".fimap a:hover text,.fimap a:focus text{text-decoration:underline}"
@@ -302,10 +330,15 @@ def render(areas: list[MapArea], titles: dict[str, str], pages: dict[str, str]) 
 
     # Narrow layout: dots numbered in alphabetical order and a list
     order = sorted(dots, key=lambda d: _sort_key(d["a"].label))
+    _separate(order, 2 * NUM_R + 1)
     narrow = []
     for n, d in enumerate(order, 1):
-        narrow.append(link(d["a"], f"<circle cx='{_f(d['x'])}' cy='{_f(d['y'])}' r='8.5'/>"
-                                   f"<text class='num' x='{_f(d['x'])}' y='{_f(d['y'] + 3.5)}'>{n}</text>", "ar"))
+        x, y = d["nx"], d["ny"]
+        moved = abs(x - d["x"]) + abs(y - d["y"]) > 1
+        narrow.append(link(d["a"], (f"<polyline points='{_f(d['x'])},{_f(d['y'])} {_f(x)},{_f(y)}'/>"
+                                    f"<circle class='pin' cx='{_f(d['x'])}' cy='{_f(d['y'])}' r='2'/>" if moved else "")
+                           + f"<circle cx='{_f(x)}' cy='{_f(y)}' r='{NUM_R}'/>"
+                           f"<text class='num' x='{_f(x)}' y='{_f(y + 3.5)}'>{n}</text>", "ar"))
     items = "".join(f"<li class='c-{d['a'].category}'><a href='{escape(pages[d['a'].category])}#"
                     f"{escape(d['a'].slug)}'>{escape(d['a'].label)}</a></li>" for d in order)
 

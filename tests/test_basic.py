@@ -330,6 +330,11 @@ class PipelineTests(unittest.TestCase):
         self.assertIn(">Nuuksio</text>", en)            # "National Park" dropped from the label
         self.assertIn("../fi/kartta.html", en)          # language switch keeps the page
 
+    def test_share_map_alphabetical_order(self):
+        from lipas2tak.writers import sharemap
+        names = ["Ähtäri", "Evo", "Öjen", "Åland", "Zz", "Éa"]
+        self.assertEqual(sorted(names, key=sharemap._sort_key), ["Éa", "Evo", "Zz", "Åland", "Ähtäri", "Öjen"])
+
     def test_share_map_label_layout(self):
         from lipas2tak.writers import sharemap
         items = [{"x": 300.0, "y": 500.0 + i * 0.1} for i in range(40)]

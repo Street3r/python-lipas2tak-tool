@@ -5,7 +5,7 @@ dot for every park, wilderness area and state hiking area and its name at the
 side of the map, joined to the dot by a leader line. Region names are drawn
 inside their (thin) boundaries. Every name links to the area's card on its
 category page. On narrow screens the side labels would be too small, so the
-map shows numbered dots and a numbered list instead.
+map shows numbered dots and an alphabetical list instead.
 
 Pure Python, no extra dependencies; the page has no external requests.
 """
@@ -176,6 +176,18 @@ def _uncross(col: list[dict], ex: float) -> None:
             break
 
 
+def _sort_key(name: str) -> str:
+    """Finnish alphabetical order: å, ä and ö after z, other accents ignored."""
+    import unicodedata
+    out = []
+    for ch in name.casefold():
+        if ch in "åäö":
+            out.append({"å": "{", "ä": "|", "ö": "}"}[ch])
+        else:
+            out.append("".join(c for c in unicodedata.normalize("NFD", ch) if not unicodedata.combining(c)))
+    return "".join(out)
+
+
 def _f(v: float) -> str:
     return f"{v:.1f}".rstrip("0").rstrip(".")
 
@@ -288,8 +300,8 @@ def render(areas: list[MapArea], titles: dict[str, str], pages: dict[str, str]) 
                              f"<text x='{_f(tx)}' y='{_f(d['ly'] + 4.5)}' "
                              f"text-anchor='{'end' if side == 'l' else 'start'}'>{escape(a.label)}</text>", "ar"))
 
-    # Narrow layout: numbered dots from north to south and a list
-    order = sorted(dots, key=lambda d: (round(d["y"]), d["x"]))
+    # Narrow layout: dots numbered in alphabetical order and a list
+    order = sorted(dots, key=lambda d: _sort_key(d["a"].label))
     narrow = []
     for n, d in enumerate(order, 1):
         narrow.append(link(d["a"], f"<circle cx='{_f(d['x'])}' cy='{_f(d['y'])}' r='8.5'/>"

@@ -63,6 +63,7 @@ def areas_from_lipas_sites(sites: list[dict], category: str, cfg: dict,
             geometry={"type": "MultiPolygon", "coordinates": polys},
             buffer_m=float(cfg.get("buffer_m", 0)),
             name_guessed=guessed,
+            short=short,
         ))
     return out
 

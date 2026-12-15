@@ -11,9 +11,12 @@ for iTAK, WinTAK and browsers.
 from __future__ import annotations
 
 import logging
+import re
 from html import escape
 from pathlib import Path
 from urllib.parse import quote
+
+from . import sharemap
 
 log = logging.getLogger(__name__)
 
@@ -66,6 +69,11 @@ TEXT = {
         "sort_least": "Fewest features",
         "no_results": "No matching areas.",
         "no_qr": "",
+        "map": "Map",
+        "map_title": "Map: what is where",
+        "map_link": "Map: what is where in Finland",
+        "map_text": "Tap a name to open the area's QR codes and downloads.",
+        "map_suffix": r"\s+(national park|wilderness area|state hiking area|hiking area)$",
     },
     "fi": {
         "title": "Suomen retkeilykohteet TAKiin",
@@ -108,8 +116,15 @@ TEXT = {
         "sort_least": "Vähiten kohteita",
         "no_results": "Ei hakua vastaavia alueita.",
         "no_qr": "",
+        "map": "Kartta",
+        "map_title": "Kartta: mitä missäkin on",
+        "map_link": "Kartta: mitä missäkin päin Suomea on",
+        "map_text": "Paina nimeä, niin pääset alueen QR-koodeihin ja latauksiin.",
+        "map_suffix": "",
     },
 }
+
+MAP_PAGE = "kartta.html"
 
 CSS = (
     ":root{color-scheme:light dark;--fg:#1d2329;--muted:#5b6670;--bg:#fff;--card:#f3f5f7;--accent:#1f6f4a;--btn-fg:#fff}"
@@ -251,12 +266,13 @@ def _copy_link(label: str, url: str, copied: str) -> str:
             f"<a href='{escape(url)}' data-copy='{escape(url)}' data-done='{escape(copied)}'>{escape(label)}</a>")
 
 
-def _page(lang: str, title: str, body: str, nav: str, attribution: list[str], licence_url: str) -> str:
+def _page(lang: str, title: str, body: str, nav: str, attribution: list[str], licence_url: str,
+          extra_css: str = "") -> str:
     t = TEXT[lang]
     return (
         f"<!doctype html><html lang='{lang}'><meta charset='utf-8'>"
         "<meta name='viewport' content='width=device-width,initial-scale=1'>"
-        f"<title>{escape(title)}</title><style>{CSS}</style><body>"
+        f"<title>{escape(title)}</title><style>{CSS}{extra_css}</style><body>"
         f"<nav>{nav}</nav>"
         f"<p class='muted' id='checked-line' data-interval='{escape(t['interval'])}' hidden>{escape(t['checked'])}: <b id='checked'></b>"
         f"<span id='next-wrap' hidden>, <span id='next'></span></span>. "
@@ -267,9 +283,28 @@ def _page(lang: str, title: str, body: str, nav: str, attribution: list[str], li
     )
 
 
+def _map_areas(entries: list[dict], map_areas: dict[str, tuple[dict, str]], lang: str) -> list[sharemap.MapArea]:
+    """Areas of one language that have a geometry (not route types)."""
+    strip = re.compile(TEXT[lang]["map_suffix"], re.I) if TEXT[lang]["map_suffix"] else None
+    out = []
+    for e in entries:
+        if e["key"] not in map_areas or e.get("parent"):
+            continue
+        geom, short_fi = map_areas[e["key"]]
+        label = short_fi if lang == "fi" else (strip.sub("", e["name"]) if strip else e["name"])
+        out.append(sharemap.MapArea(key=e["key"], category=e["category"], slug=e["slug"], name=e["name"],
+                                    label=label or e["name"], geometry=geom))
+    return out
+
+
 def write_share_pages(out_root: Path, index: dict, category_titles: dict[str, dict[str, str]],
-                      languages: list[str]) -> dict[str, list[str]]:
-    """Write the share pages. Returns {lang: [relative page paths]}."""
+                      languages: list[str],
+                      map_areas: dict[str, tuple[dict, str]] | None = None) -> dict[str, list[str]]:
+    """Write the share pages. Returns {lang: [relative page paths]}.
+
+    map_areas: {area key: (geometry, Finnish short name)}; with region boundaries
+    among them an overview map page (kartta.html) is written too.
+    """
     base = (index.get("public_base_url") or "").rstrip("/")
     if not base:
         log.warning("No public_base_url: share pages skipped")
@@ -292,16 +327,26 @@ def write_share_pages(out_root: Path, index: dict, category_titles: dict[str, di
         links = (index.get("links") or {}).get(lang, {})
         link_pkgs = (index.get("link_packages") or {}).get(lang, {})
         other_lang, other_label = t["lang_other"]
+        map_html = ""
+        if map_areas:
+            margs = _map_areas(entries, map_areas, lang)
+            map_html = sharemap.render(
+                margs, {c: category_titles.get(c, {}).get(lang, c) for c in categories},
+                {c: f"{c}.html" for c in categories})
 
         def nav(current: str) -> str:
             items = [f"<a href='index.html'>{escape(t['back'])}</a>"]
+            if map_html:
+                items.append(f"<b>{escape(t['map'])}</b>" if current == "map"
+                             else f"<a href='{MAP_PAGE}'>{escape(t['map'])}</a>")
             for c in categories:
                 ctitle = category_titles.get(c, {}).get(lang, c)
                 items.append(f"<b>{escape(ctitle)}</b>" if c == current
                              else f"<a href='{c}.html'>{escape(ctitle)}</a>")
             items.append(f"<a href='../../index.html'>{escape(t['catalogue'])}</a>")
             if other_lang in languages:
-                target = "index.html" if current == "index" else f"{current}.html"
+                target = ("index.html" if current == "index" else MAP_PAGE if current == "map"
+                          else f"{current}.html")
                 items.append(f"<a href='../{other_lang}/{target}'>{escape(other_label)}</a>")
             return "".join(items)
 
@@ -336,7 +381,8 @@ def write_share_pages(out_root: Path, index: dict, category_titles: dict[str, di
             f"<a href='{e['category']}.html#{escape(e['slug'])}'>{escape(e['name'])}</a> "
             f"<span class='muted'>· {escape(category_titles.get(e['category'], {}).get(lang, e['category']))}</span></li>"
             for e in sorted(entries, key=lambda e: e["name"]))
-        body.append(f"<h2>{escape(t['step3'])}</h2><p>{escape(t['step3_text'])}</p><p>{cat_links}</p>"
+        map_link = (f"<p><a href='{MAP_PAGE}'><b>{escape(t['map_link'])}</b></a></p>" if map_html else "")
+        body.append(f"<h2>{escape(t['step3'])}</h2><p>{escape(t['step3_text'])}</p>{map_link}<p>{cat_links}</p>"
                     f"<div class='tools'><input id='q' type='search' placeholder='{escape(t['search'])}' "
                     f"aria-label='{escape(t['search_all'])}' autocomplete='off'></div>"
                     f"<ul class='hits'>{hits}</ul><p id='none' class='muted' hidden>{escape(t['no_results'])}</p>"
@@ -345,6 +391,15 @@ def write_share_pages(out_root: Path, index: dict, category_titles: dict[str, di
             _page(lang, t["title"], "".join(body), nav("index"), index["attribution"], index["license_url"]),
             encoding="utf-8")
         pages = [f"share/{lang}/index.html"]
+
+        if map_html:
+            body = f"<h1>{escape(t['map_title'])}</h1><p class='muted'>{escape(t['map_text'])}</p>{map_html}"
+            css = sharemap.MAP_CSS + sharemap.colors_css(categories)
+            (d / MAP_PAGE).write_text(
+                _page(lang, f"{t['map']} – {t['title']}", body, nav("map"), index["attribution"],
+                      index["license_url"], extra_css=css),
+                encoding="utf-8")
+            pages.append(f"share/{lang}/{MAP_PAGE}")
 
         # One page per category
         for c in categories:

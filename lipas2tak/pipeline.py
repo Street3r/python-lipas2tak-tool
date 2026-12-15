@@ -511,7 +511,8 @@ def run(settings: Settings, raw: RawData, only: Optional[list[str]] = None,
     if (settings.get("outputs") or {}).get("share_pages", True):
         titles = {c: {lang: _category_title(settings, c, lang) for lang in settings.languages}
                   for c in sorted({e["category"] for e in index_areas}, key=category_sort_key(settings))}
-        index["share"] = share.write_share_pages(staging, index, titles, settings.languages)
+        index["share"] = share.write_share_pages(staging, index, titles, settings.languages,
+                                                 map_areas=share_map_areas(all_areas))
     max_mb = float(settings.get("quality", "max_file_mb", default=50))
     for p in sorted(staging.rglob("*")):
         if p.is_file() and p.stat().st_size > max_mb * 1e6:
@@ -548,6 +549,11 @@ def run(settings: Settings, raw: RawData, only: Optional[list[str]] = None,
         changes = diff_state(state_path, index_areas, now, times, kind_counts)
     log.info("Done: %d areas, %d features", len({e['key'] for e in index_areas}), len(feats))
     return {"index": index, "changes": changes, "features": len(feats), "warnings": warnings}
+
+
+def share_map_areas(all_areas: dict[str, AreaDef]) -> dict[str, tuple[dict, str]]:
+    """{area key: (geometry, Finnish short name)} for the overview map on the share pages."""
+    return {k: (a.geometry, a.short or a.name.fi) for k, a in all_areas.items()}
 
 
 def _category_title(settings: Settings, category: str, lang: str) -> str:

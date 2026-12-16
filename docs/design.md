@@ -76,7 +76,7 @@ Statistics Fin. ─┘        (generator)                 │
 - Type code 205 is not in use; landing spots come from LOIs (`landing-spot`).
 - Area types (checked 2026-10): 110 Erämaa-alue (wilderness area), 109 Valtion retkeilyalue (state hiking area). Lipas has no type for state hunting areas; their boundaries (Eräluvat.fi permit areas) are not available as open data.
 - Full run (October 2026): about 8,500 Lipas sites, 1,050 LOIs and ~17,000 OSM elements → ~25,500 features in 58 areas (41 parks, 19 regions; Linnansaari and Perämeri currently have no features). Lipas fetch ~1 min; OSM fetch 1–15 min depending on how busy Overpass is; processing ~4 min.
-- Public Overpass servers often answer 504/429: retries with longer waits, fallback servers and the previous cached result are used (`sources.osm.overpass_fallback_urls`).
+- Public Overpass servers often answer 504/429: retries with longer waits, fallback servers and the previous cached result are used (`sources.osm.overpass_fallback_urls`). A server whose OSM data is older than the newest cached result is skipped, so a lagging mirror cannot drop recently added features.
 
 ## ATAK test checklist
 
